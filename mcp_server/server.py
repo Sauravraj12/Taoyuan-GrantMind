@@ -24,7 +24,7 @@ def post_json(path: str, payload: dict):
 
 @mcp.tool()
 def search_grants(query: str = "", department: str = "") -> list:
-    """Search real grant records in the GrantMind backend."""
+    """Search current GrantMind records; results may be simulated or unverified."""
     grants = get_json("/api/grants", {"limit": 100})
     if query:
         grants = [row for row in grants if query.lower() in str(row).lower()]
@@ -35,7 +35,7 @@ def search_grants(query: str = "", department: str = "") -> list:
 
 @mcp.tool()
 def get_grant_details(grant_id: str) -> dict:
-    """Retrieve one grant record, including its official source URL when present."""
+    """Retrieve one grant and any listed source URL; a URL is not proof of verification."""
     return get_json(f"/api/grants/{grant_id}")
 
 

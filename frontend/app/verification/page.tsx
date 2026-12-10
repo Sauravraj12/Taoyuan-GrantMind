@@ -58,16 +58,21 @@ export default function Verification() {
       .finally(() => setLoading(false));
   }, [documentId]);
 
-  const verifiedCount = fields.filter((field) => field.verification_status === "verified" || field.verification_status === "corrected").length;
-  const progress = fields.length ? Math.round((verifiedCount / fields.length) * 100) : 0;
+  const completedCount = fields.filter((field) => ["verified", "corrected", "missing"].includes(field.verification_status)).length;
+  const progress = fields.length ? Math.round((completedCount / fields.length) * 100) : 0;
   const orderedFields = useMemo(() => [...fields].sort((a, b) => Object.keys(fieldLabels).indexOf(a.field_name) - Object.keys(fieldLabels).indexOf(b.field_name)), [fields]);
 
   async function save(field: FieldRow, value: string, status: string) {
     setError(""); setMessage("");
+    const humanValue = status === "missing" ? null : value.trim() || null;
+    if ((status === "verified" || status === "corrected") && humanValue === null) {
+      setError(zh ? "已確認或已修正的欄位必須填入人工參考值。" : "Verified and corrected fields require a human reference value.");
+      return;
+    }
     try {
       const response = await fetch(`${API_URL}/api/extraction/${field.id}/verify`, {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ human_value: value.trim() || null, verification_status: status }),
+        body: JSON.stringify({ human_value: humanValue, verification_status: status }),
       });
       if (!response.ok) throw new Error(await response.text());
       setMessage(zh ? "欄位標註已儲存。" : "Field annotation saved.");
@@ -81,8 +86,8 @@ export default function Verification() {
       <header className="page-heading"><div><span className="eyebrow"><span className="eyebrow-dot" />{zh ? "人機協作研究" : "HUMAN-IN-THE-LOOP RESEARCH"}</span><h1>{zh ? "人工資料驗證" : "Human verification"}</h1><p>{zh ? "逐欄檢視模型擷取結果及原文證據，修正值會與原始模型輸出分別保留，供後續研究評估。" : "Review extracted values against source evidence. Human corrections are stored separately from model output for evaluation."}</p></div><span className="badge badge-blue"><ShieldCheck size={12} />{zh ? "保留原始擷取" : "Original output preserved"}</span></header>
       <div className="card">
         <div className="form-grid" style={{ alignItems: "end" }}>
-          <label className="field"><span className="field-label">{zh ? "選擇處理完成的文件" : "Select a processed document"}</span><select className="select" value={documentId} onChange={(event) => { setDocumentId(event.target.value); setMessage(""); }}><option value="">{zh ? "選擇文件" : "Select document"}</option>{documents.map((doc) => <option key={doc.id} value={doc.id}>{doc.title} · {doc.status}</option>)}</select></label>
-          <div><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}><span className="field-label">{zh ? "驗證進度" : "Review progress"}</span><span className="tiny-label">{verifiedCount} / {fields.length} · {progress}%</span></div><div className="mini-progress" style={{ height: 8 }}><span style={{ width: `${progress}%` }} /></div></div>
+          <label className="field"><span className="field-label">{zh ? "選擇處理完成的文件" : "Select a processed document"}</span><select className="select" value={documentId} onChange={(event) => { setDocumentId(event.target.value); setMessage(""); }}><option value="">{zh ? "選擇文件" : "Select document"}</option>{documents.map((doc) => <option key={doc.id} value={doc.id}>{doc.title} · {doc.status}</option>)}</select>{documentId && <a className="text-link" style={{ display: "inline-flex", marginTop: 8 }} href={`${API_URL}/api/documents/${documentId}/file`} target="_blank" rel="noreferrer">{zh ? "開啟原始 PDF 核對" : "Open source PDF"} <FileText size={12} /></a>}</label>
+          <div><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}><span className="field-label">{zh ? "驗證進度" : "Review progress"}</span><span className="tiny-label">{completedCount} / {fields.length} · {progress}%</span></div><div className="mini-progress" style={{ height: 8 }}><span style={{ width: `${progress}%` }} /></div></div>
         </div>
       </div>
       {message && <div className="notice"><Check size={15} />{message}</div>}
@@ -99,9 +104,10 @@ export default function Verification() {
   );
 }
 
-function VerificationCard({ field, index, zh, onSave }: { field: FieldRow; index: number; zh: boolean; onSave: (field: FieldRow, value: string, status: string) => void }) {
+function VerificationCard({ field, index, zh, onSave }: { field: FieldRow; index: number; zh: boolean; onSave: (field: FieldRow, value: string, status: string) => Promise<void> }) {
   const [value, setValue] = useState(field.human_value ?? field.extracted_value ?? "");
   const [status, setStatus] = useState(field.verification_status);
+  const [saving, setSaving] = useState(false);
   useEffect(() => { setValue(field.human_value ?? field.extracted_value ?? ""); setStatus(field.verification_status); }, [field]);
   const label = fieldLabels[field.field_name]?.[zh ? 0 : 1] || field.field_name.replaceAll("_", " ");
   const statusLabels: Record<string, string> = zh
@@ -113,12 +119,12 @@ function VerificationCard({ field, index, zh, onSave }: { field: FieldRow; index
       <span className="tiny-label">{zh ? "模型擷取值" : "Model-extracted value"}</span>
       <div className="field-value">{field.extracted_value || <span style={{ color: "#a6afbc", fontStyle: "italic" }}>{zh ? "未能從文件擷取" : "Not found in extraction"}</span>}</div>
       <div className="evidence-box"><span className="evidence-label">{zh ? "原文證據" : "Source evidence"}</span>{field.evidence || (zh ? "沒有附帶證據文字；請回到文件人工檢查。" : "No evidence attached. Refer to the source document.")}</div>
-      <label className="field" style={{ marginTop: 10 }}><span className="field-label">{zh ? "研究人員確認值" : "Researcher-verified value"}</span><textarea className="textarea" style={{ minHeight: 65 }} value={value} onChange={(event) => setValue(event.target.value)} placeholder={zh ? "保留原文；沒有資料時留白並選擇缺漏..." : "Preserve source wording. Leave blank and mark missing if absent..."} /></label>
+      <label className="field" style={{ marginTop: 10 }}><span className="field-label">{zh ? "研究人員確認值" : "Researcher-verified value"}</span><textarea className="textarea" style={{ minHeight: 65 }} value={value} disabled={status === "missing"} onChange={(event) => setValue(event.target.value)} placeholder={zh ? "保留原文；沒有資料時留白並選擇缺漏..." : "Preserve source wording. Leave blank and mark missing if absent..."} /></label>
       <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 9 }}>
-        <select className="select" aria-label={zh ? "驗證狀態" : "Verification status"} value={status} onChange={(event) => setStatus(event.target.value)} style={{ minHeight: 34, width: "auto", flex: 1 }}>
+        <select className="select" aria-label={zh ? "驗證狀態" : "Verification status"} value={status} onChange={(event) => { setStatus(event.target.value); if (event.target.value === "missing") setValue(""); }} style={{ minHeight: 34, width: "auto", flex: 1 }}>
           {Object.entries(statusLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
         </select>
-        <button className="btn btn-primary" onClick={() => onSave(field, value, status)}><Save size={12} />{zh ? "儲存標註" : "Save review"}</button>
+        <button className="btn btn-primary" disabled={saving} onClick={async () => { setSaving(true); try { await onSave(field, value, status); } finally { setSaving(false); } }}><Save size={12} />{saving ? (zh ? "儲存中..." : "Saving...") : (zh ? "儲存標註" : "Save review")}</button>
       </div>
     </article>
   );

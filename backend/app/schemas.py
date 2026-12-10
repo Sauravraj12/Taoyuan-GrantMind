@@ -1,7 +1,8 @@
 from datetime import date, datetime
+import json
 from typing import Any, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.models import DocumentStatus, EligibilityStatus, VerificationStatus
 
@@ -48,6 +49,19 @@ class GrantOut(GrantCreate):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+    @field_validator("eligible_applicant_type", mode="before")
+    @classmethod
+    def parse_legacy_applicant_types(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError:
+            parsed = None
+        if isinstance(parsed, list):
+            return parsed
+        return [value] if value.strip() else None
 
 
 class ProfileCreate(BaseModel):
@@ -107,6 +121,17 @@ class ExtractionRun(BaseModel):
 class VerificationUpdate(BaseModel):
     human_value: Optional[str] = None
     verification_status: VerificationStatus
+
+    @model_validator(mode="after")
+    def validate_status_value(self) -> "VerificationUpdate":
+        if self.human_value is not None:
+            self.human_value = self.human_value.strip() or None
+        if self.verification_status in {VerificationStatus.verified, VerificationStatus.corrected}:
+            if self.human_value is None:
+                raise ValueError("Verified and corrected fields require a human value.")
+        if self.verification_status == VerificationStatus.missing and self.human_value is not None:
+            raise ValueError("Missing fields must not include a human value.")
+        return self
 
 
 class MatchRequest(BaseModel):

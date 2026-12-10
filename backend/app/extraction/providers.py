@@ -5,6 +5,18 @@ import httpx
 from app.core.config import get_settings
 
 
+def configured_extraction_model_name() -> str:
+    settings = get_settings()
+    provider = settings.llm_provider.lower()
+    if provider == "openai" and settings.openai_api_key:
+        return f"openai/{settings.openai_model}"
+    if provider == "gemini" and settings.gemini_api_key:
+        return f"gemini/{settings.gemini_model}"
+    if provider == "claude" and settings.anthropic_api_key:
+        return f"claude/{settings.anthropic_model}"
+    return "source-label-parser"
+
+
 def extract_with_configured_llm(text: str) -> dict | None:
     settings = get_settings()
     provider = settings.llm_provider.lower()

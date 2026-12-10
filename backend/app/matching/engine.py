@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import date
 
@@ -11,25 +12,69 @@ def _contains(text: str | None, terms: list[str]) -> bool:
     return any(term.lower() in haystack for term in terms)
 
 
+def _applicant_type_values(value: object) -> list[str]:
+    if isinstance(value, list):
+        values = [str(item) for item in value]
+    elif isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError:
+            parsed = None
+        if isinstance(parsed, list):
+            values = [str(item) for item in parsed]
+        else:
+            values = [value]
+    else:
+        return []
+
+    result: list[str] = []
+    for item in values:
+        if re.search(r"small\s+and\s+medium", item, re.IGNORECASE):
+            result.append(item)
+        else:
+            result.extend(
+                part.strip()
+                for part in re.split(r"\s+or\s+|\s+and\s+|[,;]", item, flags=re.IGNORECASE)
+                if part.strip()
+            )
+    return result
+
+
+def _normalize_applicant_type(value: str) -> str:
+    normalized = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", " ", value.casefold()).strip()
+    if "small and medium" in normalized or re.search(r"\bsmes?\b", normalized):
+        return "sme"
+    if "youth" in normalized and "entrepreneur" in normalized:
+        return "youth_entrepreneur"
+    if "startup" in normalized or "start up" in normalized:
+        return "startup"
+    return normalized
+
+
 def rule_evaluate(profile: ApplicantProfile, grant: GrantProgram) -> tuple[EligibilityStatus, list[str], list[str]]:
     reasons: list[str] = []
     issues: list[str] = []
 
     geo = grant.geographic_eligibility
     if geo:
-        location = f"{profile.business_location or ''} {profile.district or ''}".lower()
-        if "taoyuan" in geo.lower() and "taoyuan" not in location:
+        location = f"{profile.business_location or ''} {profile.district or ''}".casefold()
+        requirement = geo.casefold()
+        if not location.strip():
+            issues.append("Applicant location was not provided; geographic eligibility needs review.")
+        elif requirement in location or location.strip() in requirement:
+            reasons.append("Business location matches the stated geographic requirement.")
+        elif "taoyuan" in requirement:
             return EligibilityStatus.not_eligible, reasons, ["Applicant location is outside Taoyuan."]
-        reasons.append("Business location is compatible with the stated geographic requirement.")
+        else:
+            issues.append("Geographic compatibility needs manual review against the source notice.")
     else:
         issues.append("Geographic eligibility was not extracted or verified.")
 
-    applicant_types = grant.eligible_applicant_type
+    applicant_types = _applicant_type_values(grant.eligible_applicant_type)
     if applicant_types:
-        normalized = {str(item).lower() for item in applicant_types}
-        if profile.applicant_type.lower() not in normalized:
-            if not any(alias in " ".join(normalized) for alias in [profile.applicant_type.lower()]):
-                return EligibilityStatus.not_eligible, reasons, ["Applicant type is not in the listed eligible types."]
+        normalized = {_normalize_applicant_type(item) for item in applicant_types}
+        if _normalize_applicant_type(profile.applicant_type) not in normalized:
+            return EligibilityStatus.not_eligible, reasons, ["Applicant type is not in the listed eligible types."]
         else:
             reasons.append("Applicant type matches an explicit eligibility requirement.")
     else:

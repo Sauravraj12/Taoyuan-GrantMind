@@ -10,6 +10,7 @@ import {
   BriefcaseBusiness,
   FileCheck2,
   FileText,
+  Info,
   MapPin,
   Sparkles,
   UsersRound,
@@ -28,12 +29,22 @@ import { useLanguage } from "../components/LanguageProvider";
 
 type Summary = {
   total_grant_programs: number;
+  total_grant_records: number;
+  duplicate_grant_records: number;
+  simulated_grant_programs: number;
+  source_unverified_grant_programs: number;
   total_documents: number;
   extracted_records: number;
+  extraction_record_count: number;
+  duplicate_extraction_records: number;
   records_awaiting_verification: number;
+  records_verified: number;
+  records_uncertain: number;
   active_opportunities: number;
   document_status: Record<string, number>;
   matching_runs: number;
+  matching_results: number;
+  unattributed_matching_results: number;
 };
 type Analytics = {
   grants_by_department: { name: string; value: number }[];
@@ -83,11 +94,12 @@ export default function Dashboard() {
       {error && <div className="error">{error}</div>}
       {loading ? <div className="loading"><span className="spinner" />{zh ? "正在載入資料庫統計..." : "Loading database metrics..."}</div> : summary && (
         <>
+          {(summary.duplicate_grant_records > 0 || summary.duplicate_extraction_records > 0 || summary.simulated_grant_programs > 0 || summary.source_unverified_grant_programs > 0) && <div className="notice"><Info size={15} />{zh ? `資料庫保留 ${summary.duplicate_grant_records} 筆重複補助紀錄及 ${summary.duplicate_extraction_records} 筆重複擷取欄位；統計已按文件去重。${summary.simulated_grant_programs} 個計畫為模擬資料，${summary.source_unverified_grant_programs} 個來源尚未確認為官方來源。` : `${summary.duplicate_grant_records} duplicate grant records and ${summary.duplicate_extraction_records} duplicate extraction rows are retained; active counts deduplicate by document. ${summary.simulated_grant_programs} programs are simulated and ${summary.source_unverified_grant_programs} sources are not verified as official.`}</div>}
           <section className="metric-grid" aria-label={zh ? "平台統計" : "Platform metrics"}>
-            <MetricCard icon={<BriefcaseBusiness size={16} />} label={zh ? "已收錄補助計畫" : "Grant programs"} value={summary.total_grant_programs} note={zh ? "來自本機資料庫" : "From your database"} />
-            <MetricCard icon={<FileText size={16} />} label={zh ? "已管理文件" : "Managed documents"} value={summary.total_documents} note={`${summary.document_status.extracted ?? 0} ${zh ? "份已完成擷取" : "processed"}`} />
-            <MetricCard icon={<FileCheck2 size={16} />} label={zh ? "待人工驗證欄位" : "Fields to verify"} value={summary.records_awaiting_verification} note={`${summary.extracted_records} ${zh ? "個擷取欄位" : "extracted fields"}`} />
-            <MetricCard icon={<Sparkles size={16} />} label={zh ? "配對執行次數" : "Matching runs"} value={summary.matching_runs} note={zh ? "依實際資料庫紀錄" : "Actual recorded runs"} />
+            <MetricCard icon={<BriefcaseBusiness size={16} />} label={zh ? "已收錄補助計畫" : "Grant programs"} value={summary.total_grant_programs} note={`${summary.total_grant_records} ${zh ? "筆資料列" : "stored records"}`} />
+            <MetricCard icon={<FileText size={16} />} label={zh ? "已管理文件" : "Managed documents"} value={summary.total_documents} note={`${(summary.document_status.extracted ?? 0) + (summary.document_status.verified ?? 0)} ${zh ? "份已完成擷取" : "processed"}`} />
+            <MetricCard icon={<FileCheck2 size={16} />} label={zh ? "待人工驗證欄位" : "Fields to verify"} value={summary.records_awaiting_verification} note={`${summary.extracted_records} ${zh ? "個唯一欄位" : "unique fields"}`} />
+            <MetricCard icon={<Sparkles size={16} />} label={zh ? "配對執行次數" : "Matching runs"} value={summary.matching_runs} note={`${summary.matching_results} ${zh ? "筆結果" : "results"} · ${summary.unattributed_matching_results} ${zh ? "筆未分組" : "unattributed"}`} />
           </section>
           <section className="dashboard-grid">
             <ChartPanel title={zh ? "機會來源分布" : "Opportunity sources"} subtitle={zh ? "依已收錄計畫的發佈機關統計" : "Programs grouped by issuing department"} data={analytics?.grants_by_department ?? []} language={language} />
@@ -96,7 +108,7 @@ export default function Dashboard() {
               <div className="insight-list">
                 <WorkflowRow icon={<FileText size={15} />} title={zh ? "文件擷取" : "Document extraction"} detail={zh ? `${summary.total_documents} 份文件 · ${summary.document_status.failed ?? 0} 份處理失敗` : `${summary.total_documents} documents · ${summary.document_status.failed ?? 0} failed`} href="/documents" />
                 <WorkflowRow icon={<FileCheck2 size={15} />} title={zh ? "人工驗證" : "Human verification"} detail={zh ? `${summary.records_awaiting_verification} 個欄位等待研究人員確認` : `${summary.records_awaiting_verification} fields awaiting review`} href="/verification" />
-                <WorkflowRow icon={<UsersRound size={15} />} title={zh ? "申請人配對" : "Applicant matching"} detail={zh ? `${summary.matching_runs} 次配對紀錄，規則優先、語意輔助` : `${summary.matching_runs} recorded runs · rules first, semantics second`} href="/recommendations" />
+                <WorkflowRow icon={<UsersRound size={15} />} title={zh ? "申請人配對" : "Applicant matching"} detail={zh ? `${summary.matching_runs} 次配對執行，規則優先、語意輔助` : `${summary.matching_runs} recorded runs · rules first, semantics second`} href="/recommendations" />
               </div>
             </div>
           </section>

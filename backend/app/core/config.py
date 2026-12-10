@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     app_name: str = "Taoyuan GrantMind"
     environment: str = "development"
     database_url: str = "sqlite:///./backend/grantmind.db"
+    upload_dir: str = "backend/data/uploads"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     llm_provider: str = "none"
     openai_api_base: str = "https://api.openai.com/v1"

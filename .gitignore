@@ -12,4 +12,5 @@ backend/data/processed/
 *.sqlite
 *.sqlite3
 *.log
+*.tsbuildinfo
 

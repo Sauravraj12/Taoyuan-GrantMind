@@ -16,6 +16,7 @@ type Metrics = {
   total_annotated_fields: number;
   total_extraction_fields: number;
   pending_annotations: number;
+  uncertain_annotations: number;
   overall_extraction_f1: number | null;
   macro_precision: number | null;
   macro_recall: number | null;
@@ -24,10 +25,15 @@ type Metrics = {
   micro_f1: number | null;
   highest_performing_field?: string | null;
   lowest_performing_field?: string | null;
+  highest_accuracy_field?: string | null;
+  lowest_accuracy_field?: string | null;
   field_metrics: Record<string, FieldMetric>;
   top_five_hit_rate: number | null;
   expert_relevance_rate: number | null;
   expert_review_count: number;
+  matching_runs_recorded: number;
+  matching_runs_evaluated: number;
+  matching_runs_pending: number;
   matching_evaluation_status: string;
 };
 
@@ -49,8 +55,8 @@ export default function Evaluation() {
 
   const fieldRows = useMemo(() => Object.entries(metrics?.field_metrics ?? {}).sort((a, b) => (b[1].f1 ?? -1) - (a[1].f1 ?? -1)), [metrics]);
   const statusData = useMemo(() => metrics ? [
-    { name: zh ? "已完成審查" : "Reviewed", value: Math.max(0, metrics.total_extraction_fields - metrics.pending_annotations) },
-    { name: zh ? "待標註" : "Awaiting annotation", value: metrics.pending_annotations },
+    { name: zh ? "已完成標註" : "Annotated", value: metrics.total_annotated_fields },
+    { name: zh ? "待標註／不確定" : "Pending or uncertain", value: Math.max(0, metrics.total_extraction_fields - metrics.total_annotated_fields) },
   ].filter((item) => item.value > 0) : [], [metrics, zh]);
 
   return (
@@ -63,11 +69,11 @@ export default function Evaluation() {
           <Kpi label={zh ? "整體 F1（Macro）" : "Overall F1 (macro)"} value={formatMetric(metrics.overall_extraction_f1)} caption={zh ? "依有標註欄位取平均" : "Mean across annotated fields"} icon={<Gauge size={15} />} />
           <Kpi label={zh ? "Micro Precision" : "Micro precision"} value={formatMetric(metrics.micro_precision)} caption={zh ? "欄位合併計算" : "Aggregated across fields"} icon={<BarChart3 size={15} />} />
           <Kpi label={zh ? "Micro Recall" : "Micro recall"} value={formatMetric(metrics.micro_recall)} caption={zh ? "欄位合併計算" : "Aggregated across fields"} icon={<Activity size={15} />} />
-          <Kpi label="Top-5 Hit Rate" value={formatMetric(metrics.top_five_hit_rate)} caption={zh ? "尚無完整專家標註真值集合" : "Requires a complete expert-labeled set"} icon={<CircleHelp size={15} />} />
+          <Kpi label="Top-5 Hit Rate" value={formatMetric(metrics.top_five_hit_rate)} caption={zh ? `${metrics.matching_runs_evaluated} 組完整標註 / ${metrics.matching_runs_recorded} 組配對執行` : `${metrics.matching_runs_evaluated} complete of ${metrics.matching_runs_recorded} batches`} icon={<CircleHelp size={15} />} />
         </section>
         <section className="dashboard-grid">
           <div className="card">
-            <div className="card-title-row"><div><h2>{zh ? "欄位級擷取表現" : "Field-level extraction performance"}</h2><p className="card-subtitle">{zh ? "Precision / Recall / F1，僅顯示已具備人工參考值的欄位。" : "Precision / Recall / F1 for fields with human reference values."}</p></div><span className="card-icon"><BarChart3 size={16} /></span></div>
+            <div className="card-title-row"><div><h2>{zh ? "欄位級擷取表現" : "Field-level extraction performance"}</h2><p className="card-subtitle">{zh ? "Precision / Recall / F1，僅顯示已具備人工參考值的欄位。" : "Precision / Recall / F1 for fields with human reference values."}{fieldRows.length > 0 && <><br />{zh ? `準確率最高：${metrics.highest_accuracy_field ?? "—"}；最低：${metrics.lowest_accuracy_field ?? "—"}` : `Highest accuracy: ${metrics.highest_accuracy_field ?? "—"} · Lowest: ${metrics.lowest_accuracy_field ?? "—"}`}</>}</p></div><span className="card-icon"><BarChart3 size={16} /></span></div>
             {fieldRows.length ? <div style={{ width: "100%", height: Math.max(240, fieldRows.length * 38) }}><ResponsiveContainer width="100%" height="100%"><BarChart data={fieldRows.map(([name, value]) => ({ name: name.replaceAll("_", " "), precision: value.precision, recall: value.recall, f1: value.f1 }))} layout="vertical" margin={{ left: 8, right: 12, top: 4, bottom: 4 }}><CartesianGrid horizontal={false} stroke="#edf1f6" /><XAxis type="number" domain={[0, 1]} tickFormatter={(value) => `${Math.round(value * 100)}%`} axisLine={false} tickLine={false} tick={{ fontSize: 9, fill: "#98a4b3" }} /><YAxis type="category" dataKey="name" width={175} axisLine={false} tickLine={false} tick={{ fontSize: 9, fill: "#65758d" }} /><Tooltip formatter={(value) => value == null ? "N/A" : `${(Number(value) * 100).toFixed(1)}%`} contentStyle={{ border: "1px solid #e8edf4", borderRadius: 9, fontSize: 10 }} /><Bar dataKey="precision" name="Precision" fill="#667eea" radius={[0, 4, 4, 0]} barSize={8} /><Bar dataKey="recall" name="Recall" fill="#41aa8e" radius={[0, 4, 4, 0]} barSize={8} /><Bar dataKey="f1" name="F1" fill="#e1a541" radius={[0, 4, 4, 0]} barSize={8} /></BarChart></ResponsiveContainer></div> : <div className="empty"><CircleHelp size={15} />{zh ? "尚無可計算指標。請至人工驗證頁面填入參考值並標記為「已確認」或「已修正」。" : "No metrics yet. Add human reference values and mark them verified or corrected."}</div>}
           </div>
           <div className="page-stack" style={{ gap: 14 }}>
@@ -81,7 +87,7 @@ export default function Evaluation() {
                 <Kpi label={zh ? "專家已審查推薦" : "Expert-reviewed results"} value={metrics.expert_review_count} caption={metrics.matching_evaluation_status} icon={<Activity size={15} />} compact />
                 <Kpi label={zh ? "已審查推薦相關率" : "Reviewed relevance rate"} value={formatMetric(metrics.expert_relevance_rate)} caption={zh ? "僅為已提交標註中的相關比例" : "Relevant share among submitted reviews only"} icon={<Activity size={15} />} compact />
               </div>
-              <div className="notice" style={{ marginTop: 12, padding: 11 }}><Info size={14} />{zh ? "Top-5 Hit Rate 尚未計算。推薦評審需形成明確的相關／不相關標籤集合後才會呈現，避免把部分審查比例誤報為 Hit Rate。" : "Top-5 hit rate is unavailable until a complete relevance ground-truth set is collected; reviewed share is not mislabeled as hit rate."}</div>
+              <div className="notice" style={{ marginTop: 12, padding: 11 }}><Info size={14} />{zh ? `${metrics.matching_evaluation_status}「部分相關」視為 Top-5 命中；「需審查」不作為真值標籤。` : `${metrics.matching_evaluation_status} Partially Relevant counts as a hit; Requires Review is not treated as ground truth.`}</div>
             </div>
           </div>
         </section>

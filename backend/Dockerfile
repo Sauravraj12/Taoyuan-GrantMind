@@ -1,6 +1,14 @@
 FROM python:3.13-slim
 WORKDIR /app
+
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
+
 COPY app ./app
-CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000"]
+
+RUN mkdir -p /app/data/uploads
+ENV DATABASE_URL=sqlite:////app/data/grantmind.db \
+    UPLOAD_DIR=/app/data/uploads
+
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

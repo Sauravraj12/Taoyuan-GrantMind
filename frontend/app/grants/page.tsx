@@ -60,9 +60,9 @@ export default function Grants() {
       {loading ? <div className="loading"><span className="spinner" />{zh ? "正在載入補助資料..." : "Loading grant records..."}</div> : filtered.length ? (
         <section className="grant-grid">
           {filtered.map((grant) => {
-            const demo = grant.program_name.startsWith("[DEMO]");
+            const simulated = /^\[(demo|research demo)/i.test(grant.program_name) || (grant.source_url || "").toLowerCase().includes("demo.local");
             return <article className="grant-card animate-in" key={grant.id}>
-              <div className="grant-top"><span className="grant-dept-icon"><BriefcaseBusiness size={18} /></span><div style={{ minWidth: 0, flex: 1 }}><h2 className="grant-name">{grant.program_name}</h2><p className="grant-department">{grant.issuing_department || (zh ? "尚未確認發佈機關" : "Issuing department not identified")}</p></div><span className={`badge ${demo ? "badge-amber" : "badge-blue"}`}>{demo ? (zh ? "模擬資料" : "Simulated") : (zh ? "資料庫紀錄" : "Database record")}</span></div>
+              <div className="grant-top"><span className="grant-dept-icon"><BriefcaseBusiness size={18} /></span><div style={{ minWidth: 0, flex: 1 }}><h2 className="grant-name">{grant.program_name}</h2><p className="grant-department">{grant.issuing_department || (zh ? "尚未確認發佈機關" : "Issuing department not identified")}</p></div><span className={`badge ${simulated ? "badge-amber" : "badge-neutral"}`}>{simulated ? (zh ? "模擬資料" : "Simulated demo") : (zh ? "來源未核實" : "Source unverified")}</span></div>
               <div className="grant-meta">
                 <div className="grant-meta-item"><span><Wallet size={11} style={{ verticalAlign: "middle", marginRight: 4 }} />{zh ? "補助金額" : "Funding"}</span><strong>{grant.funding_amount || (zh ? "未提供" : "Not provided")}</strong></div>
                 <div className="grant-meta-item"><span><CalendarDays size={11} style={{ verticalAlign: "middle", marginRight: 4 }} />{zh ? "申請期限" : "Deadline"}</span><strong>{grant.application_deadline || (zh ? "未提供" : "Not provided")}</strong></div>

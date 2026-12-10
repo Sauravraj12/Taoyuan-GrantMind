@@ -33,6 +33,26 @@ def test_missing_requirements_are_uncertain_not_satisfied():
     assert issues
 
 
+def test_common_applicant_type_aliases_match_explicit_requirements():
+    profile = ApplicantProfile(
+        organization_name="Test SME",
+        applicant_type="SME",
+        business_location="Taoyuan City",
+        industry="Manufacturing",
+    )
+    grant = GrantProgram(
+        program_name="Taoyuan SME grant",
+        geographic_eligibility="Taoyuan",
+        eligible_applicant_type=["Small and Medium Enterprises"],
+    )
+
+    status, reasons, issues = rule_evaluate(profile, grant)
+
+    assert status == EligibilityStatus.eligible
+    assert any("Applicant type matches" in reason for reason in reasons)
+    assert not issues
+
+
 def test_matching_returns_top_five_at_most():
     profile = ApplicantProfile(
         organization_name="Test",
