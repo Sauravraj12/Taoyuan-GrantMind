@@ -1,0 +1,5 @@
+file 'demo-assets\\01-dashboard.png'
+file 'demo-assets\\02-documents.png'
+file 'demo-assets\\03-verification.png'
+file 'demo-assets\\04-recommendations.png'
+file 'demo-assets\\05-evaluation.png'
